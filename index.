@@ -1,0 +1,2792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AUDITION 3D // Neon Rhythm Stage</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=Outfit:wght@600;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Three.js, Official Addons & VRM Loader Import Map -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+      "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.3.2/lib/three-vrm.module.min.js"
+    }
+  }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      touch-action: none;
+      background: #060814;
+      font-family: 'Nunito', sans-serif;
+      color: #ffffff;
+    }
+
+    #stage-viewport {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ================= IN-GAME MINIMALIST HUD ================= */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(18px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.3s ease;
+    }
+
+    #hud.visible {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .hud-top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      width: 100%;
+    }
+
+    /* Top-Left Score & Combo Glass Pill */
+    .score-combo-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 18px;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: rgba(12, 16, 36, 0.68);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .pill-stat {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .pill-stat .label {
+      font-family: 'Outfit', sans-serif;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: #38bdf8;
+    }
+
+    .pill-stat .value {
+      font-family: 'Outfit', sans-serif;
+      font-size: 22px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      line-height: 1;
+    }
+
+    .pill-divider {
+      width: 1px;
+      height: 28px;
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .pill-stat.combo .label {
+      color: #f472b6;
+    }
+
+    .pill-stat.combo .value {
+      color: #fde047;
+    }
+
+    /* Top-Right Action Icon Buttons */
+    .hud-top-actions {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .icon-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(12, 16, 36, 0.68);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: rgba(28, 36, 72, 0.85);
+      border-color: rgba(56, 189, 248, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.94);
+    }
+
+    .icon-btn svg {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+    }
+
+    /* ================= 3D PROJECTED JUDGMENT POPUPS ================= */
+    #judgment-anchor {
+      position: fixed;
+      z-index: 15;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      text-align: center;
+    }
+
+    .judge-popup {
+      font-family: 'Outfit', sans-serif;
+      font-weight: 900;
+      font-style: italic;
+      font-size: clamp(30px, 4.2vw, 46px);
+      letter-spacing: 1.5px;
+      white-space: nowrap;
+      animation: judgePop 0.72s cubic-bezier(0.16, 0.88, 0.32, 1.28) forwards;
+    }
+
+    .judge-perfect {
+      background: linear-gradient(180deg, #ffffff 15%, #38bdf8 55%, #f43f5e 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.92));
+    }
+
+    .judge-great {
+      color: #34d399;
+      text-shadow: 0 0 18px rgba(52, 211, 153, 0.88);
+    }
+
+    .judge-cool {
+      color: #fbbf24;
+      text-shadow: 0 0 16px rgba(251, 191, 36, 0.85);
+    }
+
+    .judge-miss {
+      color: #fb7185;
+      text-shadow: 0 0 16px rgba(251, 113, 133, 0.88);
+    }
+
+    @keyframes judgePop {
+      0% { opacity: 0; transform: scale(0.45) translateY(14px); }
+      25% { opacity: 1; transform: scale(1.18) translateY(-4px); }
+      60% { opacity: 1; transform: scale(1.0) translateY(-10px); }
+      100% { opacity: 0; transform: scale(0.95) translateY(-30px); }
+    }
+
+    /* ================= BOTTOM AUDITION RHYTHM CONSOLE ================= */
+    .hud-bottom-dock {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+    }
+
+    .rhythm-console {
+      pointer-events: auto;
+      width: 100%;
+      max-width: 620px;
+      padding: 14px 22px 16px;
+      border-radius: 24px;
+      background: rgba(12, 15, 32, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* 1. Directional Arrow Sequence Bar (4 to 8 arrows) */
+    #arrow-sequence-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-height: 48px;
+    }
+
+    .arrow-tile {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: rgba(22, 27, 54, 0.88);
+      border: 2px solid rgba(56, 189, 248, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4), inset 0 0 10px rgba(56, 189, 248, 0.12);
+      transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .arrow-tile svg {
+      width: 24px;
+      height: 24px;
+      fill: #38bdf8;
+      filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.6));
+      transition: fill 0.12s ease;
+      pointer-events: none;
+    }
+
+    .arrow-tile.active {
+      transform: scale(1.1);
+      border-color: #ffffff;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.78);
+    }
+
+    /* Bright Green when matched */
+    .arrow-tile.matched {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.48), rgba(52, 211, 153, 0.28));
+      border-color: #22c55e;
+      box-shadow: 0 0 20px rgba(34, 197, 94, 0.78);
+      transform: scale(0.96);
+    }
+
+    .arrow-tile.matched svg {
+      fill: #4ade80;
+      filter: drop-shadow(0 0 8px rgba(74, 222, 128, 0.95));
+    }
+
+    .seq-shake {
+      animation: shakeRow 0.26s ease;
+    }
+
+    @keyframes shakeRow {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-9px); }
+      50% { transform: translateX(9px); }
+      75% { transform: translateX(-5px); }
+    }
+
+    /* 2. Timing Bar below the arrows */
+    .timing-bar-row {
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+    }
+
+    .metronome-track {
+      flex: 1;
+      height: 14px;
+      border-radius: 999px;
+      background: rgba(6, 8, 20, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      position: relative;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85);
+    }
+
+    .beat-marker {
+      position: absolute;
+      top: 2px;
+      bottom: 2px;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    /* Glowing PERFECT Zone */
+    .perfect-zone {
+      position: absolute;
+      left: 73%;
+      width: 17%;
+      top: -2px;
+      bottom: -2px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.35), rgba(244, 63, 94, 0.75), rgba(56, 189, 248, 0.35));
+      border: 1.5px solid #38bdf8;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.8);
+    }
+
+    .perfect-line {
+      position: absolute;
+      left: 81.5%;
+      top: -4px;
+      bottom: -4px;
+      width: 3px;
+      border-radius: 2px;
+      background: #ffffff;
+      box-shadow: 0 0 12px #ffffff, 0 0 22px #38bdf8;
+    }
+
+    /* Moving Beat Orb */
+    #beat-orb {
+      position: absolute;
+      left: 0%;
+      top: 50%;
+      width: 22px;
+      height: 22px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #ffffff, #38bdf8 60%, #f43f5e);
+      box-shadow: 0 0 16px #38bdf8, 0 0 26px #f43f5e;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    #beat-orb.in-perfect {
+      background: radial-gradient(circle at 35% 35%, #ffffff, #fde047 65%, #f43f5e);
+      box-shadow: 0 0 22px #fde047, 0 0 34px #ffffff;
+      transform: translate(-50%, -50%) scale(1.22);
+    }
+
+    .space-badge {
+      font-family: 'Outfit', sans-serif;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: rgba(255, 255, 255, 0.75);
+      transition: all 0.12s ease;
+    }
+
+    .space-badge.ready {
+      background: #38bdf8;
+      border-color: #ffffff;
+      color: #070814;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.85);
+      transform: scale(1.06);
+    }
+
+    /* ================= CLEAN BLURRED GLASS START SCREEN ================= */
+    #start-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 32px 24px max(44px, env(safe-area-inset-bottom));
+      background: rgba(8, 10, 24, 0.28);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+
+    #start-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .start-stack {
+      width: 100%;
+      max-width: 500px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 14px;
+    }
+
+    .game-title {
+      font-family: 'Outfit', sans-serif;
+      font-size: clamp(38px, 6.5vw, 62px);
+      font-weight: 900;
+      line-height: 1.02;
+      letter-spacing: -0.5px;
+      background: linear-gradient(135deg, #ffffff 15%, #67e8f9 55%, #f472b6 95%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.7));
+    }
+
+    /* Character Switcher Pill (Human Dancer vs Expressive Robot) */
+    .char-switcher {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(12, 16, 36, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      gap: 4px;
+    }
+
+    .char-opt {
+      padding: 9px 18px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.75);
+      font-family: 'Outfit', sans-serif;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .char-opt.active {
+      background: linear-gradient(135deg, #38bdf8, #f43f5e);
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(244, 63, 94, 0.45);
+    }
+
+    /* Compact Custom VRM/GLB + Mixamo Loader Drawer */
+    .custom-rig-drawer {
+      width: 100%;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px 14px;
+      border-radius: 18px;
+      background: rgba(12, 16, 36, 0.84);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+    }
+
+    .custom-rig-drawer.open {
+      display: flex;
+    }
+
+    .rig-input-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .rig-url-input {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(6, 8, 20, 0.85);
+      color: #ffffff;
+      font-family: 'Nunito', sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      outline: none;
+    }
+
+    .rig-url-input:focus {
+      border-color: #38bdf8;
+    }
+
+    .rig-file-label {
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #67e8f9;
+      font-family: 'Outfit', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease;
+    }
+
+    .rig-file-label:hover {
+      background: rgba(56, 189, 248, 0.32);
+    }
+
+    .rig-apply-btn {
+      padding: 8px 14px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      color: #060814;
+      font-family: 'Outfit', sans-serif;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      cursor: pointer;
+      transition: transform 0.14s ease;
+    }
+
+    .rig-apply-btn:active {
+      transform: scale(0.97);
+    }
+
+    .model-status-pill {
+      font-size: 12px;
+      font-weight: 800;
+      color: #67e8f9;
+      min-height: 18px;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+    }
+
+    .control-hint {
+      font-size: 14px;
+      font-weight: 800;
+      color: rgba(255, 255, 255, 0.94);
+      background: rgba(12, 16, 36, 0.72);
+      padding: 7px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .primary-btn {
+      margin-top: 2px;
+      min-width: 230px;
+      padding: 16px 48px;
+      border: none;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #38bdf8 0%, #f43f5e 100%);
+      color: #ffffff;
+      font-family: 'Outfit', sans-serif;
+      font-size: 21px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      cursor: pointer;
+      box-shadow: 0 14px 34px rgba(244, 63, 94, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .primary-btn:hover {
+      transform: translateY(-2px) scale(1.02);
+      box-shadow: 0 18px 40px rgba(56, 189, 248, 0.55);
+    }
+
+    .primary-btn:active {
+      transform: scale(0.97);
+    }
+
+    /* ================= PAUSE & RESULTS MODALS ================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(6, 8, 20, 0.65);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.28s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 400px;
+      padding: 32px 28px;
+      border-radius: 28px;
+      background: rgba(14, 18, 40, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .modal-title {
+      font-family: 'Outfit', sans-serif;
+      font-size: 28px;
+      font-weight: 900;
+      background: linear-gradient(135deg, #ffffff, #67e8f9);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .results-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .res-box {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 16px;
+      padding: 14px 8px;
+    }
+
+    .res-box .sub {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.1px;
+      text-transform: uppercase;
+      color: #67e8f9;
+      margin-bottom: 4px;
+    }
+
+    .res-box .num {
+      font-family: 'Outfit', sans-serif;
+      font-size: 22px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Three.js 3D Stage Viewport -->
+  <div id="stage-viewport"></div>
+
+  <!-- 3D Projected Floating Judgment Popup Anchor -->
+  <div id="judgment-anchor"></div>
+
+  <!-- Minimalist In-Game HUD -->
+  <div id="hud">
+    <div class="hud-top-row">
+      <!-- Top-Left Score & Combo Pill -->
+      <div class="score-combo-pill">
+        <div class="pill-stat">
+          <span class="label">Score</span>
+          <span class="value" id="hud-score">0</span>
+        </div>
+        <div class="pill-divider"></div>
+        <div class="pill-stat combo">
+          <span class="label">Combo</span>
+          <span class="value" id="hud-combo">0</span>
+        </div>
+      </div>
+
+      <!-- Top-Right Mute & Pause Buttons -->
+      <div class="hud-top-actions">
+        <button class="icon-btn" id="btn-mute" title="Mute / Unmute" aria-label="Toggle Sound">
+          <svg id="icon-sound-on" viewBox="0 0 24 24">
+            <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+          </svg>
+          <svg id="icon-sound-off" viewBox="0 0 24 24" style="display:none;">
+            <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+          </svg>
+        </button>
+
+        <button class="icon-btn" id="btn-pause" title="Pause" aria-label="Pause">
+          <svg viewBox="0 0 24 24">
+            <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom-Center Audition Rhythm Console -->
+    <div class="hud-bottom-dock">
+      <div class="rhythm-console">
+        <!-- 1. Directional Arrow Sequence (4 to 8 arrows) -->
+        <div id="arrow-sequence-bar"></div>
+
+        <!-- 2. Timing Bar with Moving Orb & Glowing PERFECT Zone -->
+        <div class="timing-bar-row" id="timing-bar-row">
+          <div class="metronome-track">
+            <div class="beat-marker" style="left: 25%"></div>
+            <div class="beat-marker" style="left: 50%"></div>
+            <div class="beat-marker" style="left: 75%"></div>
+            <div class="perfect-zone"></div>
+            <div class="perfect-line"></div>
+            <div id="beat-orb"></div>
+          </div>
+          <div class="space-badge" id="space-badge">SPACE</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clean Blurred Glass Start Screen Overlay -->
+  <div id="start-overlay" class="hidden">
+    <div class="start-stack">
+      <h1 class="game-title">AUDITION 3D</h1>
+
+      <!-- Character Switcher: Human Dancer, Expressive Robot, or Custom VRM/GLB + Mixamo -->
+      <div class="char-switcher" id="char-switcher">
+        <button class="char-opt active" data-char="human">Human Dancer</button>
+        <button class="char-opt" data-char="robot">Expressive Robot</button>
+        <button class="char-opt" data-char="custom">Custom GLB/VRM</button>
+      </div>
+
+      <!-- Custom Character (.glb/.vrm) + Mixamo Dance (.fbx/.glb) Drawer -->
+      <div class="custom-rig-drawer" id="custom-rig-drawer">
+        <div class="rig-input-row">
+          <input type="text" class="rig-url-input" id="input-char-url" placeholder="GitHub .glb / .vrm Character URL..." />
+          <label class="rig-file-label" for="file-char-input">Browse .GLB/.VRM</label>
+          <input type="file" id="file-char-input" accept=".glb,.gltf,.vrm" hidden />
+        </div>
+        <div class="rig-input-row">
+          <input type="text" class="rig-url-input" id="input-anim-url" placeholder="GitHub Mixamo .fbx / .glb Dance URL..." />
+          <label class="rig-file-label" for="file-anim-input">Browse .FBX/.GLB</label>
+          <input type="file" id="file-anim-input" accept=".fbx,.glb,.gltf" hidden />
+        </div>
+        <button class="rig-apply-btn" id="btn-load-custom">LOAD &amp; RETARGET DANCE</button>
+      </div>
+
+      <div class="model-status-pill" id="model-status">Loading 3D dancer rig...</div>
+      <div class="control-hint">Press Arrows/WASD + SPACE on the beat</div>
+      <button class="primary-btn" id="btn-play">PLAY</button>
+    </div>
+  </div>
+
+  <!-- Pause Modal Overlay -->
+  <div class="modal-backdrop" id="pause-overlay">
+    <div class="modal-card">
+      <div class="modal-title">STAGE PAUSED</div>
+      <button class="primary-btn" id="btn-resume">RESUME</button>
+    </div>
+  </div>
+
+  <!-- Results Modal Overlay -->
+  <div class="modal-backdrop" id="results-overlay">
+    <div class="modal-card">
+      <div class="modal-title">STAGE CLEAR</div>
+      <div class="results-grid">
+        <div class="res-box">
+          <div class="sub">Final Score</div>
+          <div class="num" id="res-score">0</div>
+        </div>
+        <div class="res-box">
+          <div class="sub">Max Combo</div>
+          <div class="num" id="res-combo">0</div>
+        </div>
+        <div class="res-box">
+          <div class="sub">Accuracy</div>
+          <div class="num" id="res-accuracy">100%</div>
+        </div>
+      </div>
+      <button class="primary-btn" id="btn-dance-again">DANCE AGAIN</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+    import { Reflector } from 'three/addons/objects/Reflector.js';
+    import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+
+    /* ============================================================================
+       1. CUSTOM GITHUB MODEL / MIXAMO URLS & GAME STATE
+    ============================================================================ */
+    const CUSTOM_CHARACTER_URL = ''; // e.g. 'https://github.com/username/repo/blob/main/Mambo.vrm'
+    const MIXAMO_ANIMATION_URL = ''; // e.g. 'https://github.com/username/repo/blob/main/Samba_Dancing.fbx'
+
+    const CHARACTER_MODELS = {
+      human: {
+        label: 'Human Dancer',
+        url: 'https://raw.githubusercontent.com/chan2008a-ai/hachimi/main/mambo.vrm',
+        animUrl: '',
+        targetHeight: 2.15,
+        popupHeight: 2.35
+      },
+      robot: {
+        label: 'Goku',
+        url: 'https://raw.githubusercontent.com/chan2008a-ai/goku/main/goku.vrm',
+        animUrl: '',
+        targetHeight: 2.15,
+        popupHeight: 2.38
+      },
+      custom: {
+        label: 'Custom',
+        url: '',
+        animUrl: MIXAMO_ANIMATION_URL,
+        targetHeight: 2.15,
+        popupHeight: 2.35
+      }
+    };
+
+    const DIRECTIONS = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
+    const DIR_ROT_DEG = { UP: 0, RIGHT: 90, DOWN: 180, LEFT: 270 };
+    const SONG_DURATION_SEC = 64;
+
+    const state = {
+      phase: 'START', // 'START' | 'PLAYING' | 'PAUSED' | 'RESULTS'
+      selectedChar: 'human',
+      muted: false,
+      bpm: 118,
+
+      // Score & Accuracy
+      score: 0,
+      combo: 0,
+      maxCombo: 0,
+      totalWeightedHits: 0,
+      totalMeasuresJudged: 0,
+
+      // Measure & Arrow Sequence
+      sequence: [], // [{ dir, matched }]
+      seqIndex: 0,
+      measureJudged: false,
+      lastMeasureIdx: -1,
+
+      // Visual & Camera Effects
+      danceMoveCounter: 0,
+      kickPulse: 0,
+      cameraShake: 0,
+      cameraZoomBoost: 0
+    };
+
+    /* ============================================================================
+       2. WEB AUDIO API ELECTRONIC DANCE MUSIC SYNTHESIZER & SFX
+    ============================================================================ */
+    class ElectronicDanceAudio {
+      constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this.musicGain = null;
+        this.sfxGain = null;
+
+        this.isPlaying = false;
+        this.startTime = 0;
+        this.pauseOffset = 0;
+        this.stepIndex = 0;
+        this.nextStepTime = 0;
+        this.timerId = null;
+      }
+
+      unlock() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = state.muted ? 0 : 0.85;
+
+          this.musicGain = this.ctx.createGain();
+          this.musicGain.gain.value = 0.62;
+
+          this.sfxGain = this.ctx.createGain();
+          this.sfxGain.gain.value = 0.85;
+
+          this.musicGain.connect(this.masterGain);
+          this.sfxGain.connect(this.masterGain);
+          this.masterGain.connect(this.ctx.destination);
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      setMuted(muted) {
+        if (this.masterGain && this.ctx) {
+          this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.85, this.ctx.currentTime, 0.02);
+        }
+      }
+
+      start(offset = 0) {
+        this.unlock();
+        this.stop();
+
+        this.isPlaying = true;
+        this.pauseOffset = offset;
+        this.startTime = this.ctx.currentTime - offset;
+
+        const sixteenthDur = 60 / state.bpm / 4;
+        this.stepIndex = Math.floor(offset / sixteenthDur);
+        this.nextStepTime = this.ctx.currentTime;
+        this.timerId = setInterval(() => this.scheduler(), 25);
+      }
+
+      pause() {
+        if (!this.isPlaying) return;
+        this.pauseOffset = this.getTrackTime();
+        this.stop();
+      }
+
+      stop() {
+        this.isPlaying = false;
+        if (this.timerId) {
+          clearInterval(this.timerId);
+          this.timerId = null;
+        }
+      }
+
+      getTrackTime() {
+        if (!this.ctx) return 0;
+        if (!this.isPlaying) return this.pauseOffset;
+        return Math.max(0, this.ctx.currentTime - this.startTime);
+      }
+
+      scheduler() {
+        if (!this.isPlaying || !this.ctx) return;
+        const sixteenthDur = 60 / state.bpm / 4;
+        while (this.nextStepTime < this.ctx.currentTime + 0.12) {
+          this.triggerStep(this.stepIndex, this.nextStepTime, sixteenthDur);
+          this.nextStepTime += sixteenthDur;
+          this.stepIndex++;
+        }
+      }
+
+      triggerStep(step, time, dur) {
+        const barStep = step % 16;
+        const bar = Math.floor(step / 16);
+
+        // Uplifting Dance Progression: Fmaj7 - G6 - Em7 - Am7
+        const bassRoots = [41, 43, 40, 45];
+        const chordNotes = [
+          [65, 69, 72, 76],
+          [67, 71, 74, 76],
+          [64, 67, 71, 74],
+          [69, 72, 76, 79]
+        ];
+        const chordIdx = bar % 4;
+
+        // 1. Punchy 4-on-the-Floor Kick Drum
+        if (barStep % 4 === 0) {
+          this.playKick(time);
+          const delayMs = Math.max(0, (time - this.ctx.currentTime) * 1000);
+          setTimeout(() => { state.kickPulse = 1.0; }, delayMs);
+        }
+
+        // 2. Crisp Clap / Snare on Beats 2 & 4
+        if (barStep === 4 || barStep === 12) {
+          this.playClapSnare(time);
+        }
+
+        // 3. Offbeat Hi-Hat
+        if (barStep % 2 === 0) {
+          this.playHiHat(time, barStep % 4 === 2 ? 0.14 : 0.05);
+        }
+
+        // 4. Bouncy Synth Bassline
+        if (barStep % 4 === 2 || barStep === 15) {
+          const midi = bassRoots[chordIdx] - 12;
+          const freq = 440 * Math.pow(2, (midi - 69) / 12);
+          this.playBass(time, freq, dur * 1.65);
+        }
+
+        // 5. Sparkling Dance Synth Lead Melody
+        const leadPattern = [0, 2, 3, 2, 1, 3, 2, 0, 1, 2, 3, 2, 3, 1, 2, 0];
+        if (barStep % 2 === 0 || (bar % 2 === 1 && barStep === 11)) {
+          const notes = chordNotes[chordIdx];
+          const midi = notes[leadPattern[barStep]] + (barStep === 0 || barStep === 8 ? 12 : 0);
+          const freq = 440 * Math.pow(2, (midi - 69) / 12);
+          this.playLead(time, freq, dur * 1.45);
+        }
+      }
+
+      playKick(time) {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(150, time);
+        osc.frequency.exponentialRampToValueAtTime(40, time + 0.13);
+        gain.gain.setValueAtTime(0.85, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.24);
+        osc.connect(gain);
+        gain.connect(this.musicGain);
+        osc.start(time);
+        osc.stop(time + 0.25);
+      }
+
+      playClapSnare(time) {
+        const len = Math.floor(this.ctx.sampleRate * 0.15);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1350;
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.36, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.15);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.musicGain);
+        src.start(time);
+      }
+
+      playHiHat(time, vol) {
+        const len = Math.floor(this.ctx.sampleRate * 0.045);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'highpass';
+        filter.frequency.value = 6800;
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(vol, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.musicGain);
+        src.start(time);
+      }
+
+      playBass(time, freq, dur) {
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, time);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(720, time);
+        filter.frequency.exponentialRampToValueAtTime(170, time + dur);
+        gain.gain.setValueAtTime(0.34, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.musicGain);
+        osc.start(time);
+        osc.stop(time + dur + 0.02);
+      }
+
+      playLead(time, freq, dur) {
+        const osc = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'triangle';
+        osc2.type = 'sine';
+        osc.frequency.setValueAtTime(freq, time);
+        osc2.frequency.setValueAtTime(freq * 2, time);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(2400, time);
+        filter.frequency.exponentialRampToValueAtTime(650, time + dur);
+
+        gain.gain.setValueAtTime(0.18, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+        osc.connect(filter);
+        osc2.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.musicGain);
+
+        osc.start(time);
+        osc2.start(time);
+        osc.stop(time + dur + 0.02);
+        osc2.stop(time + dur + 0.02);
+      }
+
+      /* -------- Interactive Rhythm SFX -------- */
+      playArrowTick(stepIdx = 0) {
+        this.unlock();
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const scale = [523.25, 587.33, 659.25, 698.46, 783.99, 880.0, 987.77, 1046.5];
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(scale[stepIdx % scale.length], t);
+        osc.frequency.exponentialRampToValueAtTime(scale[stepIdx % scale.length] * 1.25, t + 0.065);
+        gain.gain.setValueAtTime(0.26, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.08);
+      }
+
+      playSequenceReady() {
+        this.unlock();
+        const t = this.ctx.currentTime;
+        [880, 1174.66].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, t + idx * 0.045);
+          gain.gain.setValueAtTime(0.22, t + idx * 0.045);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.045 + 0.14);
+          osc.connect(gain);
+          gain.connect(this.sfxGain);
+          osc.start(t + idx * 0.045);
+          osc.stop(t + idx * 0.045 + 0.15);
+        });
+      }
+
+      playArrowError() {
+        this.unlock();
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(145, t);
+        osc.frequency.linearRampToValueAtTime(95, t + 0.14);
+        gain.gain.setValueAtTime(0.28, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.17);
+      }
+
+      playJudgment(grade) {
+        this.unlock();
+        const t = this.ctx.currentTime;
+        if (grade === 'MISS') {
+          this.playArrowError();
+          return;
+        }
+        const chords = {
+          PERFECT: [523.25, 659.25, 783.99, 1046.5],
+          GREAT: [440, 554.37, 659.25],
+          COOL: [392, 493.88]
+        };
+        const notes = chords[grade] || chords.COOL;
+        notes.forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = grade === 'PERFECT' ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(freq, t + i * 0.025);
+          gain.gain.setValueAtTime(0.24, t + i * 0.025);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.025 + 0.28);
+          osc.connect(gain);
+          gain.connect(this.sfxGain);
+          osc.start(t + i * 0.025);
+          osc.stop(t + i * 0.025 + 0.3);
+        });
+      }
+    }
+
+    const audio = new ElectronicDanceAudio();
+
+    /* ============================================================================
+       3. THREE.JS 3D STAGE, REFLECTIVE FLOOR & NEON LIGHTING
+    ============================================================================ */
+    const viewport = document.getElementById('stage-viewport');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x060814);
+    scene.fog = new THREE.FogExp2(0x060814, 0.044);
+
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 100);
+    const defaultCamPos = new THREE.Vector3(0, 1.55, 5.15);
+    const defaultCamTarget = new THREE.Vector3(0, 1.02, 0);
+    camera.position.copy(defaultCamPos);
+    camera.lookAt(defaultCamTarget);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    viewport.appendChild(renderer.domElement);
+
+    // Three-point + Neon Rim Lighting
+    const hemiLight = new THREE.HemisphereLight(0x8ec5fc, 0x0b0f26, 0.9);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.85);
+    keyLight.position.set(3.2, 6.0, 4.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 16;
+    const d = 3.5;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const cyanRimLight = new THREE.PointLight(0x38bdf8, 6.5, 14);
+    cyanRimLight.position.set(-3.2, 2.4, -2.2);
+    scene.add(cyanRimLight);
+
+    const pinkRimLight = new THREE.PointLight(0xf43f5e, 6.5, 14);
+    pinkRimLight.position.set(3.2, 2.4, -2.2);
+    scene.add(pinkRimLight);
+
+    // Mirror Stage Floor with Reflector
+    const stageRadius = 5.4;
+    const reflectorGeo = new THREE.CircleGeometry(stageRadius, 64);
+    const groundMirror = new Reflector(reflectorGeo, {
+      clipBias: 0.003,
+      textureWidth: Math.min(window.innerWidth, 1024) * Math.min(window.devicePixelRatio, 1.5),
+      textureHeight: Math.min(window.innerHeight, 1024) * Math.min(window.devicePixelRatio, 1.5),
+      color: 0x161d3a
+    });
+    groundMirror.rotation.x = -Math.PI / 2;
+    groundMirror.position.y = 0;
+    scene.add(groundMirror);
+
+    // Translucent Tinted Stage Overlay + Concentric Neon Rings
+    const floorTintMat = new THREE.MeshStandardMaterial({
+      color: 0x090d22,
+      roughness: 0.22,
+      metalness: 0.78,
+      transparent: true,
+      opacity: 0.62
+    });
+    const floorTint = new THREE.Mesh(new THREE.CircleGeometry(stageRadius, 64), floorTintMat);
+    floorTint.rotation.x = -Math.PI / 2;
+    floorTint.position.y = 0.003;
+    floorTint.receiveShadow = true;
+    scene.add(floorTint);
+
+    // Outer Stage Rim & Concentric Beat Rings
+    const outerRim = new THREE.Mesh(
+      new THREE.TorusGeometry(stageRadius, 0.065, 16, 80),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    outerRim.rotation.x = Math.PI / 2;
+    outerRim.position.y = 0.02;
+    scene.add(outerRim);
+
+    const innerRingMat = new THREE.MeshBasicMaterial({
+      color: 0xf43f5e,
+      transparent: true,
+      opacity: 0.85
+    });
+    const innerRing = new THREE.Mesh(new THREE.RingGeometry(1.45, 1.54, 64), innerRingMat);
+    innerRing.rotation.x = -Math.PI / 2;
+    innerRing.position.y = 0.008;
+    scene.add(innerRing);
+
+    const pulseWaveMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide
+    });
+    const pulseWaveRing = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.65, 64), pulseWaveMat);
+    pulseWaveRing.rotation.x = -Math.PI / 2;
+    pulseWaveRing.position.y = 0.01;
+    scene.add(pulseWaveRing);
+
+    // Equalizer Neon Light Pillars in Semi-Circle Behind Dancer
+    const eqPillars = [];
+    const pillarCount = 13;
+    for (let i = 0; i < pillarCount; i++) {
+      const t = (i / (pillarCount - 1)) - 0.5; // -0.5 to 0.5
+      const angle = t * Math.PI * 0.78;
+      const dist = 4.65;
+      const x = Math.sin(angle) * dist;
+      const z = -Math.cos(angle) * dist;
+
+      const isPink = i % 2 === 0;
+      const mat = new THREE.MeshBasicMaterial({
+        color: isPink ? 0xf43f5e : 0x38bdf8,
+        transparent: true,
+        opacity: 0.75
+      });
+      const geo = new THREE.BoxGeometry(0.14, 1, 0.14);
+      geo.translate(0, 0.5, 0); // Pivot at base y=0
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, 0, z);
+      mesh.scale.y = 1.4 + Math.cos(t * Math.PI) * 1.8;
+      scene.add(mesh);
+      eqPillars.push({ mesh, baseScale: mesh.scale.y, phase: i * 0.55 });
+    }
+
+    // Overhead Sweeping Stage Spotlights
+    const spotCones = [];
+    const coneGeo = new THREE.ConeGeometry(1.3, 6.2, 24, 1, true);
+    coneGeo.translate(0, -3.1, 0);
+    [-2.4, 2.4].forEach((xPos, idx) => {
+      const coneMat = new THREE.MeshBasicMaterial({
+        color: idx === 0 ? 0x38bdf8 : 0xf43f5e,
+        transparent: true,
+        opacity: 0.075,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      const cone = new THREE.Mesh(coneGeo, coneMat);
+      cone.position.set(xPos, 5.6, -1.6);
+      scene.add(cone);
+      spotCones.push(cone);
+    });
+
+    // Floating Neon Bokeh Particles
+    const particleCount = 90;
+    const particleGeo = new THREE.BufferGeometry();
+    const particlePos = new Float32Array(particleCount * 3);
+    const particleSpeeds = new Float32Array(particleCount);
+    for (let i = 0; i < particleCount; i++) {
+      particlePos[i * 3] = (Math.random() - 0.5) * 12;
+      particlePos[i * 3 + 1] = Math.random() * 5.2;
+      particlePos[i * 3 + 2] = (Math.random() - 0.5) * 10 - 1.5;
+      particleSpeeds[i] = 0.25 + Math.random() * 0.55;
+    }
+    particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePos, 3));
+    const particleMat = new THREE.PointsMaterial({
+      color: 0x67e8f9,
+      size: 0.075,
+      transparent: true,
+      opacity: 0.75,
+      blending: THREE.AdditiveBlending
+    });
+    const particles = new THREE.Points(particleGeo, particleMat);
+    scene.add(particles);
+
+    /* ============================================================================
+       4. 3D CHARACTER RIGS, VRM/GLB LOADER & MIXAMO ANIMATION RETARGETER
+    ============================================================================ */
+    const statusEl = document.getElementById('model-status');
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.register((parser) => new VRMLoaderPlugin(parser));
+    const fbxLoader = new FBXLoader();
+
+    const dancerRoot = new THREE.Group();
+    scene.add(dancerRoot);
+
+    let activeRig = {
+      root: null,
+      vrm: null,
+      mixer: null,
+      actions: [],
+      currentAction: null,
+      bones: {},
+      basePose: {},
+      popupHeight: 2.35,
+      isFallback: false
+    };
+
+    function normalizeGitHubUrl(url) {
+      if (!url) return '';
+      const trimmed = url.trim();
+      if (trimmed.includes('github.com/') && trimmed.includes('/blob/')) {
+        return trimmed
+          .replace('https://github.com/', 'https://raw.githubusercontent.com/')
+          .replace('/blob/', '/');
+      }
+      return trimmed;
+    }
+
+    // Map common Mixamo / VRM / Humanoid bone names into standardized keys
+    const BONE_ALIASES = {
+      hips: ['hips', 'pelvis', 'root'],
+      spine: ['spine', 'spine1', 'chest'],
+      chest: ['spine2', 'upperchest', 'chest'],
+      neck: ['neck'],
+      head: ['head'],
+      leftUpperArm: ['leftupperarm', 'leftarm', 'l_upperarm', 'arm_l'],
+      leftLowerArm: ['leftlowerarm', 'leftforearm', 'l_forearm', 'forearm_l'],
+      rightUpperArm: ['rightupperarm', 'rightarm', 'r_upperarm', 'arm_r'],
+      rightLowerArm: ['rightlowerarm', 'rightforearm', 'r_forearm', 'forearm_r'],
+      leftUpperLeg: ['leftupperleg', 'leftupleg', 'l_thigh', 'thigh_l'],
+      leftLowerLeg: ['leftlowerleg', 'leftleg', 'l_calf', 'shin_l'],
+      rightUpperLeg: ['rightupperleg', 'rightupleg', 'r_thigh', 'thigh_r'],
+      rightLowerLeg: ['rightlowerleg', 'rightleg', 'r_calf', 'shin_r']
+    };
+
+    function normalizeBoneKey(rawName) {
+      return rawName.toLowerCase().replace(/^mixamorig[:_]?/, '').replace(/[^a-z0-9]/g, '');
+    }
+
+    function collectSkeletonBones(object3D, vrm = null) {
+      const bones = {};
+      const basePose = {};
+
+      if (vrm && vrm.humanoid) {
+        const vrmMap = {
+          hips: 'hips',
+          spine: 'spine',
+          chest: 'chest',
+          neck: 'neck',
+          head: 'head',
+          leftUpperArm: 'leftUpperArm',
+          leftLowerArm: 'leftLowerArm',
+          rightUpperArm: 'rightUpperArm',
+          rightLowerArm: 'rightLowerArm',
+          leftUpperLeg: 'leftUpperLeg',
+          leftLowerLeg: 'leftLowerLeg',
+          rightUpperLeg: 'rightUpperLeg',
+          rightLowerLeg: 'rightLowerLeg'
+        };
+        for (const [key, vrmBoneName] of Object.entries(vrmMap)) {
+          const node = vrm.humanoid.getNormalizedBoneNode(vrmBoneName) || vrm.humanoid.getRawBoneNode(vrmBoneName);
+          if (node) {
+            bones[key] = node;
+            basePose[key] = node.rotation.clone();
+          }
+        }
+      }
+
+      object3D.traverse((child) => {
+        if (!child.isBone && child.type !== 'Bone') return;
+        const clean = normalizeBoneKey(child.name);
+        for (const [stdKey, aliases] of Object.entries(BONE_ALIASES)) {
+          if (!bones[stdKey] && aliases.includes(clean)) {
+            bones[stdKey] = child;
+            basePose[stdKey] = child.rotation.clone();
+          }
+        }
+      });
+
+      return { bones, basePose };
+    }
+
+    function retargetClipToTarget(sourceClip, targetRoot, vrm = null) {
+      const targetBonesByClean = {};
+      targetRoot.traverse((obj) => {
+        if (obj.isBone || obj.type === 'Bone' || obj.isObject3D) {
+          const clean = normalizeBoneKey(obj.name);
+          if (clean && !targetBonesByClean[clean]) {
+            targetBonesByClean[clean] = obj.name;
+          }
+        }
+      });
+
+      if (vrm && vrm.humanoid) {
+        for (const [stdKey, aliases] of Object.entries(BONE_ALIASES)) {
+          const node = vrm.humanoid.getNormalizedBoneNode(stdKey) || vrm.humanoid.getRawBoneNode(stdKey);
+          if (node) {
+            aliases.forEach((alias) => { targetBonesByClean[alias] = node.name; });
+          }
+        }
+      }
+
+      const newTracks = [];
+      for (const track of sourceClip.tracks) {
+        const dotIdx = track.name.lastIndexOf('.');
+        if (dotIdx === -1) continue;
+        const rawBoneName = track.name.slice(0, dotIdx);
+        const prop = track.name.slice(dotIdx + 1);
+
+        // Skip root position tracks except hips slight vertical bounce to avoid scale drift
+        if (prop === 'position' && !normalizeBoneKey(rawBoneName).includes('hip')) continue;
+        if (prop === 'scale') continue;
+
+        const clean = normalizeBoneKey(rawBoneName);
+        let mappedName = targetBonesByClean[clean];
+
+        if (!mappedName) {
+          for (const aliases of Object.values(BONE_ALIASES)) {
+            if (aliases.includes(clean)) {
+              for (const alias of aliases) {
+                if (targetBonesByClean[alias]) {
+                  mappedName = targetBonesByClean[alias];
+                  break;
+                }
+              }
+            }
+            if (mappedName) break;
+          }
+        }
+
+        if (mappedName) {
+          const clonedTrack = track.clone();
+          clonedTrack.name = `${mappedName}.${prop}`;
+          if (prop === 'position') {
+            // Scale positional delta down to match normalized 2.15m stage rig
+            for (let i = 0; i < clonedTrack.values.length; i++) {
+              clonedTrack.values[i] *= 0.01;
+            }
+          }
+          newTracks.push(clonedTrack);
+        }
+      }
+
+      if (newTracks.length === 0) return sourceClip;
+      return new THREE.AnimationClip(sourceClip.name || 'RetargetedDance', sourceClip.duration, newTracks);
+    }
+
+    // Stylized Procedural Cyber-Dancer Fallback if network/URL fails
+    function buildFallbackCyberDancer() {
+      const group = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.7 });
+      const glowCyan = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 0.8 });
+      const glowPink = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xf43f5e, emissiveIntensity: 0.8 });
+
+      const hips = new THREE.Group();
+      hips.position.y = 1.05;
+      group.add(hips);
+
+      const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.22, 16), bodyMat);
+      hips.add(pelvis);
+
+      const spine = new THREE.Group();
+      spine.position.y = 0.14;
+      hips.add(spine);
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.17, 0.48, 16), bodyMat);
+      torso.position.y = 0.24;
+      torso.castShadow = true;
+      spine.add(torso);
+
+      const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.11), glowCyan);
+      chestCore.position.set(0, 0.3, 0.2);
+      spine.add(chestCore);
+
+      const head = new THREE.Group();
+      head.position.y = 0.56;
+      spine.add(head);
+
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.19, 20, 20), bodyMat);
+      helmet.position.y = 0.14;
+      helmet.castShadow = true;
+      head.add(helmet);
+
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.07, 0.12), glowPink);
+      visor.position.set(0, 0.14, 0.14);
+      head.add(visor);
+
+      const makeLimb = (x, y, len, isArm) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(x, y, 0);
+        const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(isArm ? 0.055 : 0.075, len, 8, 12), bodyMat);
+        mesh.position.y = -len * 0.5;
+        mesh.castShadow = true;
+        const band = new THREE.Mesh(new THREE.TorusGeometry(isArm ? 0.062 : 0.082, 0.015, 8, 16), isArm ? glowCyan : glowPink);
+        band.rotation.x = Math.PI / 2;
+        band.position.y = -len * 0.5;
+        pivot.add(mesh, band);
+        return pivot;
+      };
+
+      const leftUpperArm = makeLimb(-0.31, 0.44, 0.44, true);
+      const rightUpperArm = makeLimb(0.31, 0.44, 0.44, true);
+      spine.add(leftUpperArm, rightUpperArm);
+
+      const leftUpperLeg = makeLimb(-0.12, -0.08, 0.78, false);
+      const rightUpperLeg = makeLimb(0.12, -0.08, 0.78, false);
+      hips.add(leftUpperLeg, rightUpperLeg);
+
+      const bones = { hips, spine, chest: spine, head, leftUpperArm, rightUpperArm, leftUpperLeg, rightUpperLeg };
+      const basePose = {};
+      Object.entries(bones).forEach(([k, v]) => { basePose[k] = v.rotation.clone(); });
+
+      return { root: group, bones, basePose };
+    }
+
+    function clearCurrentDancer() {
+      if (activeRig.mixer) {
+        activeRig.mixer.stopAllAction();
+      }
+      while (dancerRoot.children.length > 0) {
+        dancerRoot.remove(dancerRoot.children[0]);
+      }
+      activeRig = {
+        root: null,
+        vrm: null,
+        mixer: null,
+        actions: [],
+        currentAction: null,
+        bones: {},
+        basePose: {},
+        popupHeight: 2.35,
+        isFallback: false
+      };
+    }
+
+    function fitModelToStage(modelObj, targetHeight = 2.15) {
+      modelObj.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(modelObj);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const height = size.y > 0.01 ? size.y : 1.7;
+      const scale = targetHeight / height;
+      modelObj.scale.setScalar(scale);
+
+      modelObj.updateMatrixWorld(true);
+      const scaledBox = new THREE.Box3().setFromObject(modelObj);
+      const center = new THREE.Vector3();
+      scaledBox.getCenter(center);
+
+      modelObj.position.x -= center.x;
+      modelObj.position.z -= center.z;
+      modelObj.position.y -= scaledBox.min.y;
+
+      modelObj.traverse((child) => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+          child.frustumCulled = false;
+        }
+      });
+    }
+
+    async function loadExternalAnimationClip(animUrl) {
+      const normalized = normalizeGitHubUrl(animUrl);
+      if (!normalized) return null;
+      const lower = normalized.toLowerCase();
+
+      if (lower.endsWith('.fbx') || lower.includes('.fbx?')) {
+        return new Promise((resolve, reject) => {
+          fbxLoader.load(normalized, (fbx) => {
+            resolve(fbx.animations?.[0] || null);
+          }, undefined, reject);
+        });
+      } else {
+        return new Promise((resolve, reject) => {
+          gltfLoader.load(normalized, (gltf) => {
+            resolve(gltf.animations?.[0] || null);
+          }, undefined, reject);
+        });
+      }
+    }
+
+    async function loadCharacterRig(charKey, customOverride = null) {
+      clearCurrentDancer();
+      const preset = CHARACTER_MODELS[charKey] || CHARACTER_MODELS.human;
+      const charUrl = normalizeGitHubUrl(customOverride?.charUrl ?? preset.url);
+      const animUrl = normalizeGitHubUrl(customOverride?.animUrl ?? preset.animUrl ?? '');
+
+      if (!charUrl) {
+        statusEl.textContent = 'Select a .GLB/.VRM file or paste a GitHub URL';
+        const fb = buildFallbackCyberDancer();
+        dancerRoot.add(fb.root);
+        activeRig.root = fb.root;
+        activeRig.bones = fb.bones;
+        activeRig.basePose = fb.basePose;
+        activeRig.isFallback = true;
+        return;
+      }
+
+      statusEl.textContent = `Loading ${preset.label}...`;
+
+      try {
+        const gltf = await new Promise((resolve, reject) => {
+          gltfLoader.load(charUrl, resolve, undefined, reject);
+        });
+
+        const vrm = gltf.userData?.vrm || null;
+        const modelRoot = vrm ? vrm.scene : gltf.scene;
+
+        if (vrm) {
+          VRMUtils.rotateVRM0(vrm);
+        }
+
+        fitModelToStage(modelRoot, preset.targetHeight);
+        dancerRoot.add(modelRoot);
+
+        const { bones, basePose } = collectSkeletonBones(modelRoot, vrm);
+        const mixer = new THREE.AnimationMixer(modelRoot);
+        const actions = [];
+
+        // 1. Check if a custom external Mixamo FBX/GLB animation was supplied
+        if (animUrl) {
+          statusEl.textContent = 'Retargeting Mixamo dance clip...';
+          try {
+            const extClip = await loadExternalAnimationClip(animUrl);
+            if (extClip) {
+              const retargeted = retargetClipToTarget(extClip, modelRoot, vrm);
+              const act = mixer.clipAction(retargeted);
+              act.play();
+              actions.push(act);
+            }
+          } catch (animErr) {
+            console.warn('External animation load fallback:', animErr);
+          }
+        }
+
+        // 2. Otherwise use embedded GLTF animations (filtering out T-Pose / Death)
+        if (actions.length === 0 && gltf.animations && gltf.animations.length > 0) {
+          const usableClips = gltf.animations.filter((c) => !/death|tpose|t-pose/i.test(c.name));
+          const list = usableClips.length > 0 ? usableClips : gltf.animations;
+          list.forEach((clip) => {
+            const act = mixer.clipAction(clip);
+            actions.push(act);
+          });
+
+          // Prefer Dance / Samba / Idle clip initially
+          const startClipIdx = Math.max(0, list.findIndex((c) => /dance|samba|idle|wave/i.test(c.name)));
+          if (actions[startClipIdx]) {
+            actions[startClipIdx].play();
+            activeRig.currentAction = actions[startClipIdx];
+          }
+        }
+
+        activeRig = {
+          root: modelRoot,
+          vrm,
+          mixer,
+          actions,
+          currentAction: activeRig.currentAction || actions[0] || null,
+          bones,
+          basePose,
+          popupHeight: preset.popupHeight,
+          isFallback: false
+        };
+
+        statusEl.textContent = `${preset.label} ready on stage!`;
+      } catch (err) {
+        console.warn('Model load fallback triggered:', err);
+        statusEl.textContent = 'Stage Cyber-Dancer ready!';
+        const fb = buildFallbackCyberDancer();
+        dancerRoot.add(fb.root);
+        activeRig.root = fb.root;
+        activeRig.bones = fb.bones;
+        activeRig.basePose = fb.basePose;
+        activeRig.isFallback = true;
+      }
+    }
+
+    function triggerDancerMove(grade) {
+      state.danceMoveCounter++;
+      if (!activeRig.root) return;
+
+      // Crossfade to next available animation clip if multiple exist (e.g. RobotExpressive)
+      if (activeRig.actions.length > 1) {
+        let targetIdx = state.danceMoveCounter % activeRig.actions.length;
+        if (grade === 'PERFECT') {
+          const danceIdx = activeRig.actions.findIndex((a) => /dance|jump|wave|punch/i.test(a.getClip().name));
+          if (danceIdx !== -1) targetIdx = (danceIdx + state.danceMoveCounter) % activeRig.actions.length;
+        }
+        const nextAct = activeRig.actions[targetIdx];
+        if (nextAct && nextAct !== activeRig.currentAction) {
+          nextAct.reset().setEffectiveTimeScale(grade === 'PERFECT' ? 1.15 : 1.0).fadeIn(0.22).play();
+          if (activeRig.currentAction) {
+            activeRig.currentAction.fadeOut(0.22);
+          }
+          activeRig.currentAction = nextAct;
+        }
+      }
+    }
+
+    function updateDancerAnimation(dt, elapsed, beatPhase) {
+      if (!activeRig.root) return;
+
+      if (activeRig.mixer) {
+        const speedMult = state.phase === 'PLAYING' ? (state.bpm / 118) : 0.85;
+        activeRig.mixer.update(dt * speedMult);
+      }
+
+      if (activeRig.vrm) {
+        activeRig.vrm.update(dt);
+      }
+
+      // Layer procedural beat groove & expressive dance styles so even static/single-clip rigs dance dynamically!
+      const b = activeRig.bones;
+      const base = activeRig.basePose;
+      const hasEmbeddedAnim = activeRig.actions.length > 0;
+      const amp = hasEmbeddedAnim ? 0.28 : 1.0; // Subtle additive bounce on animated clips, full choreography on static/VRM rigs
+
+      const bounce = Math.abs(Math.sin(beatPhase * Math.PI));
+      const sway = Math.sin(beatPhase * Math.PI * 0.5);
+      const moveStyle = state.danceMoveCounter % 4;
+
+      if (b.hips && base.hips) {
+        b.hips.rotation.y = base.hips.y + sway * 0.24 * amp;
+        b.hips.rotation.z = base.hips.z + sway * 0.08 * amp;
+      }
+
+      if (b.spine && base.spine) {
+        b.spine.rotation.x = base.spine.x + bounce * 0.14 * amp;
+        b.spine.rotation.y = base.spine.y - sway * 0.16 * amp;
+      }
+
+      if (b.head && base.head) {
+        b.head.rotation.x = base.head.x + bounce * 0.16 * amp;
+        b.head.rotation.y = base.head.y + sway * 0.18 * amp;
+      }
+
+      if (!hasEmbeddedAnim && b.leftUpperArm && b.rightUpperArm && base.leftUpperArm && base.rightUpperArm) {
+        if (moveStyle === 0) {
+          // Groove Bounce
+          b.leftUpperArm.rotation.z = base.leftUpperArm.z - (0.35 + bounce * 0.45);
+          b.rightUpperArm.rotation.z = base.rightUpperArm.z + (0.35 + bounce * 0.45);
+          b.leftUpperArm.rotation.x = base.leftUpperArm.x + sway * 0.4;
+          b.rightUpperArm.rotation.x = base.rightUpperArm.x - sway * 0.4;
+        } else if (moveStyle === 1) {
+          // Hands Up Wave
+          b.leftUpperArm.rotation.z = base.leftUpperArm.z - (2.1 + sway * 0.35);
+          b.rightUpperArm.rotation.z = base.rightUpperArm.z + (2.1 - sway * 0.35);
+        } else if (moveStyle === 2) {
+          // Pop & Point
+          b.leftUpperArm.rotation.z = base.leftUpperArm.z - 0.3;
+          b.rightUpperArm.rotation.z = base.rightUpperArm.z + (1.45 + bounce * 0.4);
+          b.rightUpperArm.rotation.x = base.rightUpperArm.x - 0.5;
+        } else {
+          // Spin & Cross
+          b.leftUpperArm.rotation.z = base.leftUpperArm.z - (0.9 + bounce * 0.5);
+          b.rightUpperArm.rotation.z = base.rightUpperArm.z + (0.9 + bounce * 0.5);
+        }
+      }
+
+      if (!hasEmbeddedAnim && b.leftUpperLeg && b.rightUpperLeg && base.leftUpperLeg && base.rightUpperLeg) {
+        const stepL = Math.max(0, Math.sin(beatPhase * Math.PI));
+        const stepR = Math.max(0, -Math.sin(beatPhase * Math.PI));
+        b.leftUpperLeg.rotation.x = base.leftUpperLeg.x - stepL * 0.32;
+        b.rightUpperLeg.rotation.x = base.rightUpperLeg.x - stepR * 0.32;
+      }
+
+      // Subtle vertical bounce on dancerRoot synced to the kick
+      dancerRoot.position.y = bounce * 0.045 * amp;
+    }
+
+    /* ============================================================================
+       5. AUDITION RHYTHM GAMEPLAY, ARROW SEQUENCE & JUDGMENT SYSTEM
+    ============================================================================ */
+    const hudEl = document.getElementById('hud');
+    const scoreEl = document.getElementById('hud-score');
+    const comboEl = document.getElementById('hud-combo');
+    const arrowBarEl = document.getElementById('arrow-sequence-bar');
+    const beatOrbEl = document.getElementById('beat-orb');
+    const spaceBadgeEl = document.getElementById('space-badge');
+    const judgmentAnchorEl = document.getElementById('judgment-anchor');
+
+    function createArrowSvg(dir) {
+      const deg = DIR_ROT_DEG[dir] || 0;
+      return `<svg viewBox="0 0 24 24" style="transform: rotate(${deg}deg)"><path d="M12 3l7 8h-4.5v10h-5V11H5l7-8z"/></svg>`;
+    }
+
+    function generateMeasureSequence(measureIdx) {
+      // Ramp sequence length from 4 up to 8 arrows as song progresses
+      const baseLen = Math.min(8, 4 + Math.floor(measureIdx / 4));
+      const seq = [];
+      for (let i = 0; i < baseLen; i++) {
+        const dir = DIRECTIONS[Math.floor(Math.random() * DIRECTIONS.length)];
+        seq.push({ dir, matched: false });
+      }
+      state.sequence = seq;
+      state.seqIndex = 0;
+      state.measureJudged = false;
+      renderArrowSequence();
+    }
+
+    function renderArrowSequence() {
+      arrowBarEl.innerHTML = '';
+      state.sequence.forEach((item, idx) => {
+        const tile = document.createElement('div');
+        tile.className = 'arrow-tile';
+        if (item.matched) tile.classList.add('matched');
+        if (!item.matched && idx === state.seqIndex) tile.classList.add('active');
+        tile.innerHTML = createArrowSvg(item.dir);
+
+        // Allow tapping/clicking arrows directly on touchscreens
+        tile.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          if (state.phase === 'PLAYING') {
+            handleDirectionInput(item.dir);
+          }
+        });
+
+        arrowBarEl.appendChild(tile);
+      });
+
+      const allMatched = state.sequence.length > 0 && state.seqIndex >= state.sequence.length;
+      spaceBadgeEl.classList.toggle('ready', allMatched && !state.measureJudged);
+    }
+
+    function triggerRowShake() {
+      arrowBarEl.classList.remove('seq-shake');
+      void arrowBarEl.offsetWidth;
+      arrowBarEl.classList.add('seq-shake');
+    }
+
+    function handleDirectionInput(dir) {
+      if (state.phase !== 'PLAYING' || state.measureJudged) return;
+      if (state.seqIndex >= state.sequence.length) return;
+
+      const expected = state.sequence[state.seqIndex];
+      if (expected.dir === dir) {
+        expected.matched = true;
+        audio.playArrowTick(state.seqIndex);
+        state.seqIndex++;
+        renderArrowSequence();
+
+        if (state.seqIndex >= state.sequence.length) {
+          audio.playSequenceReady();
+        }
+      } else {
+        // Classic Audition mechanic: wrong arrow resets current measure's arrow chain
+        audio.playArrowError();
+        state.sequence.forEach((s) => { s.matched = false; });
+        state.seqIndex = 0;
+        triggerRowShake();
+        renderArrowSequence();
+      }
+    }
+
+    function showProjectedJudgment(grade, comboCount) {
+      const worldPos = new THREE.Vector3(0, activeRig.popupHeight, 0);
+      worldPos.project(camera);
+
+      const x = (worldPos.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-worldPos.y * 0.5 + 0.5) * window.innerHeight;
+      judgmentAnchorEl.style.left = `${x}px`;
+      judgmentAnchorEl.style.top = `${y}px`;
+
+      const popup = document.createElement('div');
+      const clsMap = {
+        PERFECT: 'judge-perfect',
+        GREAT: 'judge-great',
+        COOL: 'judge-cool',
+        MISS: 'judge-miss'
+      };
+      popup.className = `judge-popup ${clsMap[grade] || 'judge-cool'}`;
+      popup.textContent = grade === 'MISS'
+        ? 'MISS'
+        : comboCount > 1 ? `${grade}! x${comboCount}` : `${grade}!`;
+
+      judgmentAnchorEl.innerHTML = '';
+      judgmentAnchorEl.appendChild(popup);
+    }
+
+    function applyMeasureJudgment(grade) {
+      if (state.measureJudged) return;
+      state.measureJudged = true;
+      state.totalMeasuresJudged++;
+      spaceBadgeEl.classList.remove('ready');
+
+      if (grade === 'MISS') {
+        state.combo = 0;
+        audio.playJudgment('MISS');
+      } else {
+        state.combo++;
+        state.maxCombo = Math.max(state.maxCombo, state.combo);
+
+        const basePts = grade === 'PERFECT' ? 1000 : grade === 'GREAT' ? 700 : 400;
+        const comboBonus = state.combo * (grade === 'PERFECT' ? 150 : grade === 'GREAT' ? 100 : 50);
+        const weight = grade === 'PERFECT' ? 1.0 : grade === 'GREAT' ? 0.85 : 0.65;
+
+        state.score += basePts + comboBonus;
+        state.totalWeightedHits += weight;
+        audio.playJudgment(grade);
+        triggerDancerMove(grade);
+
+        if (grade === 'PERFECT') {
+          state.cameraZoomBoost = 0.42;
+          state.cameraShake = 0.08;
+          pulseWaveMat.opacity = 0.9;
+          pulseWaveRing.scale.setScalar(1.0);
+        } else if (grade === 'GREAT') {
+          state.cameraZoomBoost = 0.22;
+        }
+      }
+
+      scoreEl.textContent = state.score.toLocaleString();
+      comboEl.textContent = state.combo;
+      showProjectedJudgment(grade, state.combo);
+    }
+
+    function handleSpaceTrigger() {
+      if (state.phase !== 'PLAYING' || state.measureJudged) return;
+
+      // Require all arrows in sequence to be matched before hitting SPACE
+      if (state.seqIndex < state.sequence.length) {
+        triggerRowShake();
+        audio.playArrowError();
+        return;
+      }
+
+      const measureDur = (60 / state.bpm) * 4;
+      const trackTime = audio.getTrackTime();
+      const progress = (trackTime % measureDur) / measureDur;
+
+      // Perfect line is at 0.815 (Beat 4 of 4-beat measure)
+      const diff = Math.abs(progress - 0.815);
+      if (diff <= 0.05) {
+        applyMeasureJudgment('PERFECT');
+      } else if (diff <= 0.105) {
+        applyMeasureJudgment('GREAT');
+      } else if (diff <= 0.175) {
+        applyMeasureJudgment('COOL');
+      } else {
+        applyMeasureJudgment('MISS');
+      }
+    }
+
+    /* ============================================================================
+       6. GAME FLOW CONTROLS & UI EVENT BINDINGS
+    ============================================================================ */
+    const startOverlay = document.getElementById('start-overlay');
+    const pauseOverlay = document.getElementById('pause-overlay');
+    const resultsOverlay = document.getElementById('results-overlay');
+
+    function startNewSession() {
+      state.score = 0;
+      state.combo = 0;
+      state.maxCombo = 0;
+      state.totalWeightedHits = 0;
+      state.totalMeasuresJudged = 0;
+      state.lastMeasureIdx = 0;
+      state.measureJudged = false;
+      state.danceMoveCounter = 0;
+
+      scoreEl.textContent = '0';
+      comboEl.textContent = '0';
+      judgmentAnchorEl.innerHTML = '';
+
+      generateMeasureSequence(0);
+
+      startOverlay.classList.add('hidden');
+      pauseOverlay.classList.remove('open');
+      resultsOverlay.classList.remove('open');
+      hudEl.classList.add('visible');
+
+      state.phase = 'PLAYING';
+      audio.start(0);
+    }
+
+    function pauseGame() {
+      if (state.phase !== 'PLAYING') return;
+      state.phase = 'PAUSED';
+      audio.pause();
+      pauseOverlay.classList.add('open');
+    }
+
+    function resumeGame() {
+      if (state.phase !== 'PAUSED') return;
+      pauseOverlay.classList.remove('open');
+      state.phase = 'PLAYING';
+      audio.start(audio.pauseOffset);
+    }
+
+    function finishStage() {
+      state.phase = 'RESULTS';
+      audio.stop();
+      hudEl.classList.remove('visible');
+
+      const accuracy = state.totalMeasuresJudged > 0
+        ? Math.round((state.totalWeightedHits / state.totalMeasuresJudged) * 100)
+        : 100;
+
+      document.getElementById('res-score').textContent = state.score.toLocaleString();
+      document.getElementById('res-combo').textContent = state.maxCombo;
+      document.getElementById('res-accuracy').textContent = `${accuracy}%`;
+
+      resultsOverlay.classList.add('open');
+    }
+
+    // Play / Resume / Dance Again Buttons
+    document.getElementById('btn-play').addEventListener('click', startNewSession);
+    document.getElementById('btn-pause').addEventListener('click', pauseGame);
+    document.getElementById('btn-resume').addEventListener('click', resumeGame);
+    document.getElementById('btn-dance-again').addEventListener('click', startNewSession);
+
+    // Mute Toggle
+    document.getElementById('btn-mute').addEventListener('click', () => {
+      state.muted = !state.muted;
+      audio.setMuted(state.muted);
+      document.getElementById('icon-sound-on').style.display = state.muted ? 'none' : 'block';
+      document.getElementById('icon-sound-off').style.display = state.muted ? 'block' : 'none';
+    });
+
+    // Character Switcher & Custom VRM/GLB + Mixamo Loader
+    const customDrawer = document.getElementById('custom-rig-drawer');
+    document.querySelectorAll('.char-opt').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.char-opt').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const charKey = btn.dataset.char;
+        state.selectedChar = charKey;
+
+        if (charKey === 'custom') {
+          customDrawer.classList.add('open');
+          const urlVal = document.getElementById('input-char-url').value.trim() || CUSTOM_CHARACTER_URL;
+          const animVal = document.getElementById('input-anim-url').value.trim() || MIXAMO_ANIMATION_URL;
+          loadCharacterRig('custom', { charUrl: urlVal, animUrl: animVal });
+        } else {
+          customDrawer.classList.remove('open');
+          loadCharacterRig(charKey);
+        }
+      });
+    });
+
+    let localCharBlobUrl = '';
+    let localAnimBlobUrl = '';
+
+    document.getElementById('file-char-input').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (localCharBlobUrl) URL.revokeObjectURL(localCharBlobUrl);
+      localCharBlobUrl = URL.createObjectURL(file);
+      document.getElementById('input-char-url').value = file.name;
+      loadCharacterRig('custom', { charUrl: localCharBlobUrl, animUrl: localAnimBlobUrl || document.getElementById('input-anim-url').value });
+    });
+
+    document.getElementById('file-anim-input').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (localAnimBlobUrl) URL.revokeObjectURL(localAnimBlobUrl);
+      localAnimBlobUrl = URL.createObjectURL(file);
+      document.getElementById('input-anim-url').value = file.name;
+      const charSrc = localCharBlobUrl || document.getElementById('input-char-url').value;
+      if (charSrc) {
+        loadCharacterRig('custom', { charUrl: charSrc, animUrl: localAnimBlobUrl });
+      }
+    });
+
+    document.getElementById('btn-load-custom').addEventListener('click', () => {
+      const charInput = document.getElementById('input-char-url').value.trim();
+      const animInput = document.getElementById('input-anim-url').value.trim();
+      const resolvedChar = localCharBlobUrl && !charInput.startsWith('http') ? localCharBlobUrl : charInput;
+      const resolvedAnim = localAnimBlobUrl && !animInput.startsWith('http') ? localAnimBlobUrl : animInput;
+      loadCharacterRig('custom', { charUrl: resolvedChar, animUrl: resolvedAnim });
+    });
+
+    // Keyboard Input (Arrows, WASD, Space, Escape)
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      const key = e.key;
+
+      if (key === 'Escape' || key === 'p' || key === 'P') {
+        if (state.phase === 'PLAYING') pauseGame();
+        else if (state.phase === 'PAUSED') resumeGame();
+        return;
+      }
+
+      if (state.phase !== 'PLAYING') return;
+
+      if (key === 'ArrowUp' || key === 'w' || key === 'W') {
+        e.preventDefault();
+        handleDirectionInput('UP');
+      } else if (key === 'ArrowDown' || key === 's' || key === 'S') {
+        e.preventDefault();
+        handleDirectionInput('DOWN');
+      } else if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
+        e.preventDefault();
+        handleDirectionInput('LEFT');
+      } else if (key === 'ArrowRight' || key === 'd' || key === 'D') {
+        e.preventDefault();
+        handleDirectionInput('RIGHT');
+      } else if (key === ' ') {
+        e.preventDefault();
+        handleSpaceTrigger();
+      }
+    });
+
+    // Mobile & Pointer Touch Support: Tap Timing Bar for SPACE + Swipe Gestures for Arrows + Stage Orbit
+    document.getElementById('timing-bar-row').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (state.phase === 'PLAYING') {
+        handleSpaceTrigger();
+      }
+    });
+
+    let pointerStart = null;
+    let camYawOffset = 0;
+    let camPitchOffset = 0;
+    let isDraggingStage = false;
+
+    viewport.addEventListener('pointerdown', (e) => {
+      pointerStart = { x: e.clientX, y: e.clientY, time: performance.now() };
+      isDraggingStage = true;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isDraggingStage || !pointerStart) return;
+      const dx = e.clientX - pointerStart.x;
+      const dy = e.clientY - pointerStart.y;
+
+      // Allow camera angle rotation on stage drag
+      if (state.phase !== 'PLAYING') {
+        camYawOffset = THREE.MathUtils.clamp(camYawOffset - dx * 0.004, -1.2, 1.2);
+        camPitchOffset = THREE.MathUtils.clamp(camPitchOffset + dy * 0.0025, -0.35, 0.65);
+        pointerStart.x = e.clientX;
+        pointerStart.y = e.clientY;
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (isDraggingStage && pointerStart && state.phase === 'PLAYING') {
+        const dx = e.clientX - pointerStart.x;
+        const dy = e.clientY - pointerStart.y;
+        const dist = Math.hypot(dx, dy);
+
+        // Quick swipe during gameplay triggers arrow direction
+        if (dist > 28) {
+          if (Math.abs(dx) > Math.abs(dy)) {
+            handleDirectionInput(dx > 0 ? 'RIGHT' : 'LEFT');
+          } else {
+            handleDirectionInput(dy > 0 ? 'DOWN' : 'UP');
+          }
+        }
+      }
+      isDraggingStage = false;
+      pointerStart = null;
+    });
+
+    // Resize Handler
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    /* ============================================================================
+       7. MAIN ANIMATION & RHYTHM SYNCHRONIZATION LOOP
+    ============================================================================ */
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      const beatDur = 60 / state.bpm;
+      const measureDur = beatDur * 4;
+      let beatPhase = elapsed / beatDur;
+
+      if (state.phase === 'PLAYING') {
+        const trackTime = audio.getTrackTime();
+        beatPhase = trackTime / beatDur;
+
+        // Check song completion
+        if (trackTime >= SONG_DURATION_SEC) {
+          finishStage();
+        } else {
+          const measureIdx = Math.floor(trackTime / measureDur);
+          const progress = (trackTime % measureDur) / measureDur;
+
+          // New measure boundary reached
+          if (measureIdx !== state.lastMeasureIdx) {
+            if (state.lastMeasureIdx >= 0 && !state.measureJudged) {
+              applyMeasureJudgment('MISS');
+            }
+            state.lastMeasureIdx = measureIdx;
+            generateMeasureSequence(measureIdx);
+          }
+
+          // Update moving beat orb along timing track
+          beatOrbEl.style.left = `${(progress * 100).toFixed(2)}%`;
+          const inPerfectZone = progress >= 0.73 && progress <= 0.90 && !state.measureJudged;
+          beatOrbEl.classList.toggle('in-perfect', inPerfectZone);
+        }
+      }
+
+      // Decay beat & camera pulses
+      state.kickPulse = Math.max(0, state.kickPulse - dt * 4.2);
+      state.cameraZoomBoost = Math.max(0, state.cameraZoomBoost - dt * 1.4);
+      state.cameraShake = Math.max(0, state.cameraShake - dt * 0.45);
+
+      // Update Stage Lights, Equalizer Pillars & Pulse Ring
+      innerRing.scale.setScalar(1 + state.kickPulse * 0.09);
+      cyanRimLight.intensity = 5.5 + state.kickPulse * 4.5;
+      pinkRimLight.intensity = 5.5 + state.kickPulse * 4.5;
+
+      if (pulseWaveMat.opacity > 0.01) {
+        pulseWaveMat.opacity = Math.max(0, pulseWaveMat.opacity - dt * 1.6);
+        pulseWaveRing.scale.addScalar(dt * 2.8);
+      }
+
+      eqPillars.forEach((p) => {
+        const wave = 0.65 + 0.35 * Math.sin(elapsed * 5.2 + p.phase);
+        p.mesh.scale.y = p.baseScale * (0.65 + wave * 0.45 + state.kickPulse * 0.45);
+      });
+
+      spotCones.forEach((cone, idx) => {
+        const dir = idx === 0 ? 1 : -1;
+        cone.rotation.z = Math.sin(elapsed * 1.1 + idx) * 0.38 * dir;
+        cone.rotation.x = Math.cos(elapsed * 0.85) * 0.22;
+      });
+
+      // Drift floating neon particles upward
+      const posAttr = particleGeo.attributes.position;
+      for (let i = 0; i < particleCount; i++) {
+        let y = posAttr.getY(i) + particleSpeeds[i] * dt;
+        if (y > 5.2) y = 0.1;
+        posAttr.setY(i, y);
+      }
+      posAttr.needsUpdate = true;
+
+      // Update 3D Dancer Rig
+      updateDancerAnimation(dt, elapsed, beatPhase);
+
+      // Smooth Camera Framing + Orbit + Beat Shake
+      const autoSway = state.phase === 'PLAYING' ? Math.sin(elapsed * 0.65) * 0.22 : Math.sin(elapsed * 0.4) * 0.12;
+      const yaw = camYawOffset + autoSway;
+      const dist = defaultCamPos.z - state.cameraZoomBoost;
+      const targetX = Math.sin(yaw) * dist;
+      const targetZ = Math.cos(yaw) * dist;
+      const targetY = defaultCamPos.y + camPitchOffset + Math.sin(elapsed * 1.2) * 0.04;
+
+      camera.position.lerp(new THREE.Vector3(targetX, targetY, targetZ), 0.1);
+      if (state.cameraShake > 0) {
+        camera.position.x += (Math.random() - 0.5) * state.cameraShake;
+        camera.position.y += (Math.random() - 0.5) * state.cameraShake;
+      }
+      camera.lookAt(defaultCamTarget);
+
+      renderer.render(scene, camera);
+    }
+
+    // Initialize default character and start render loop on window load
+    window.addEventListener('load', () => {
+      loadCharacterRig('human');
+      animate();
+    });
+    /* ===== MENU LAYER: dán vào CUỐI script module, sau đoạn window.addEventListener('load', ...) ===== */
+
+// 1) CSS
+document.head.appendChild(Object.assign(document.createElement('style'), { textContent: `
+#menu-root{position:fixed;inset:0;z-index:40;pointer-events:none}
+.menu-screen{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;padding:24px;background:rgba(8,10,24,.4);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:auto;overflow:auto}
+.menu-screen.show{display:flex}
+.menu-screen input{user-select:text;-webkit-user-select:text}
+.menu-stack{width:100%;max-width:400px;margin:auto 0;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.menu-stack .rig-url-input{width:100%;padding:13px 16px;font-size:14px}
+.menu-stack .primary-btn,.ghost-btn{width:100%}
+.ghost-btn{padding:14px 24px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(12,16,36,.7);color:#fff;font:800 15px 'Outfit',sans-serif;letter-spacing:1.5px;cursor:pointer;transition:transform .15s,border-color .15s}
+.ghost-btn:hover{border-color:#38bdf8;transform:translateY(-1px)}
+.ghost-btn:active{transform:scale(.97)}
+.mode-grid{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mode-card{padding:26px 10px;border-radius:20px;border:1px solid rgba(56,189,248,.45);background:rgba(12,16,36,.8);color:#fff;font:900 16px 'Outfit',sans-serif;cursor:pointer;transition:transform .15s,box-shadow .15s}
+.mode-card:hover{transform:translateY(-2px);box-shadow:0 0 22px rgba(56,189,248,.5)}
+.mode-card small{display:block;margin-top:8px;font:700 11px 'Nunito',sans-serif;color:#67e8f9}
+#scr-wardrobe{background:none;backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none}
+#scr-wardrobe .menu-stack{margin:auto 0 0;pointer-events:auto;padding:20px;border-radius:24px;background:rgba(12,16,36,.84);border:1px solid rgba(255,255,255,.16)}
+.swatches{display:flex;gap:12px}
+.sw{width:36px;height:36px;border-radius:50%;border:3px solid transparent;cursor:pointer}
+.sw.on{border-color:#fff}
+.room-code{font:900 46px 'Outfit',sans-serif;letter-spacing:10px;color:#fde047;text-shadow:0 0 18px rgba(253,224,71,.5)}
+.plist{width:100%;display:flex;flex-direction:column;gap:6px}
+.prow{display:flex;justify-content:space-between;gap:12px;padding:8px 14px;border-radius:12px;background:rgba(12,16,36,.72);border:1px solid rgba(255,255,255,.12);font:800 14px 'Nunito',sans-serif}
+.prow.me{border-color:#38bdf8;background:rgba(56,189,248,.22)}
+#opp-board{display:none;position:fixed;z-index:12;top:calc(max(18px,env(safe-area-inset-top)) + 64px);left:50%;transform:translateX(-50%);width:min(240px,60vw);pointer-events:none}
+` }));
+
+// 2) HTML
+document.body.insertAdjacentHTML('beforeend', `
+<div id="menu-root">
+  <section class="menu-screen show" id="scr-home"><div class="menu-stack">
+    <h1 class="game-title">AUDITION 3D</h1>
+    <button class="primary-btn" id="m-play">CHƠI</button>
+    <button class="ghost-btn" id="m-login">ĐĂNG NHẬP</button>
+    <button class="ghost-btn" id="m-register">TẠO TÀI KHOẢN</button>
+  </div></section>
+
+  <section class="menu-screen" id="scr-auth"><div class="menu-stack">
+    <div class="modal-title" id="auth-title">ĐĂNG NHẬP</div>
+    <input class="rig-url-input" id="auth-user" placeholder="Tên tài khoản" maxlength="16" autocomplete="username" />
+    <input class="rig-url-input" id="auth-pass" type="password" placeholder="Mật khẩu" autocomplete="current-password" />
+    <input class="rig-url-input" id="auth-pass2" type="password" placeholder="Nhập lại mật khẩu" autocomplete="new-password" />
+    <div class="model-status-pill" id="auth-msg"></div>
+    <button class="primary-btn" id="auth-submit">ĐĂNG NHẬP</button>
+    <button class="ghost-btn" id="auth-swap"></button>
+    <button class="ghost-btn" data-go="scr-home">‹ QUAY LẠI</button>
+  </div></section>
+
+  <section class="menu-screen" id="scr-lobby"><div class="menu-stack">
+    <h1 class="game-title">SẢNH CHỜ</h1>
+    <div class="control-hint">Xin chào, <b id="lobby-name"></b></div>
+    <button class="primary-btn" data-go="scr-mode">TẠO PHÒNG</button>
+    <button class="ghost-btn" id="m-wardrobe">PHÒNG THAY ĐỒ</button>
+    <button class="ghost-btn" id="m-logout">ĐĂNG XUẤT</button>
+  </div></section>
+
+  <section class="menu-screen" id="scr-mode"><div class="menu-stack">
+    <div class="modal-title">CHỌN CHẾ ĐỘ</div>
+    <div class="mode-grid">
+      <button class="mode-card" id="m-cpu">ĐẤU VỚI MÁY<small>Thi đấu cùng CPU</small></button>
+      <button class="mode-card" id="m-mp">MULTIPLAYER<small>Chơi cùng bạn bè</small></button>
+    </div>
+    <button class="ghost-btn" data-go="scr-lobby">‹ QUAY LẠI</button>
+  </div></section>
+
+  <section class="menu-screen" id="scr-room"><div class="menu-stack">
+    <div class="modal-title">MULTIPLAYER</div>
+    <div class="menu-stack" id="room-pre">
+      <button class="primary-btn" id="room-create">TẠO PHÒNG MỚI</button>
+      <input class="rig-url-input" id="room-code-in" placeholder="Nhập mã phòng (4 số)" maxlength="4" inputmode="numeric" />
+      <button class="ghost-btn" id="room-join">VÀO PHÒNG</button>
+      <div class="model-status-pill" id="room-msg"></div>
+      <button class="ghost-btn" data-go="scr-mode">‹ QUAY LẠI</button>
+    </div>
+    <div class="menu-stack" id="room-in" style="display:none">
+      <div class="room-code" id="room-code"></div>
+      <div class="plist" id="room-list"></div>
+      <button class="primary-btn" id="room-start">BẮT ĐẦU</button>
+      <button class="ghost-btn" id="room-leave">RỜI PHÒNG</button>
+    </div>
+  </div></section>
+
+  <section class="menu-screen" id="scr-wardrobe"><div class="menu-stack">
+    <div class="modal-title">PHÒNG THAY ĐỒ</div>
+    <div class="char-switcher" id="wd-chars"></div>
+    <div class="swatches" id="wd-neon"></div>
+    <button class="primary-btn" id="wd-save">LƯU</button>
+  </div></section>
+</div>
+<div id="opp-board" class="plist"></div>
+`);
+
+// 3) LOGIC
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const tabId = Math.random().toString(36).slice(2, 7);
+const NEONS = ['#38bdf8', '#f43f5e', '#a3e635', '#fbbf24', '#c084fc'];
+
+// Lưu tài khoản (localStorage, fallback RAM nếu Canvas chặn storage)
+const mem = {};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return mem[k] ?? d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { mem[k] = v; } }
+};
+async function hash(s) {
+  try {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+    return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+  } catch { let h = 5381; for (const c of s) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return 'x' + h; }
+}
+const users = store.get('aud3d_users', {});
+const saveUsers = () => store.set('aud3d_users', users);
+let me = null, match = null, cpu = [], room = null, ch = null, lastM = 0, authMode = 'login';
+
+// Hook vào game gốc
+startOverlay.classList.add('hidden'); // ẩn màn start cũ
+const _load = loadCharacterRig; let _q = Promise.resolve();
+loadCharacterRig = (k, o) => (_q = _q.then(() => _load(k, o)).catch(() => {})); // xếp hàng, tránh load chồng 2 model
+const _fin = finishStage;
+finishStage = () => { _fin(); onFinish(); };
+
+// Điều hướng màn hình
+const go = (id) => document.querySelectorAll('.menu-screen').forEach((e) => e.classList.toggle('show', e.id === id));
+document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
+
+// ---------- Đăng nhập / Tạo tài khoản ----------
+const setMsg = (t) => { $('#auth-msg').textContent = t || ''; };
+function openAuth(mode, msg) {
+  authMode = mode;
+  const reg = mode === 'register';
+  $('#auth-title').textContent = $('#auth-submit').textContent = reg ? 'TẠO TÀI KHOẢN' : 'ĐĂNG NHẬP';
+  $('#auth-pass2').style.display = reg ? '' : 'none';
+  $('#auth-swap').textContent = reg ? 'ĐÃ CÓ TÀI KHOẢN? ĐĂNG NHẬP' : 'CHƯA CÓ TÀI KHOẢN? TẠO NGAY';
+  setMsg(msg); go('scr-auth');
+}
+async function submitAuth() {
+  const name = $('#auth-user').value.trim(), pass = $('#auth-pass').value, key = name.toLowerCase();
+  if (name.length < 3) return setMsg('Tên tối thiểu 3 ký tự');
+  if (pass.length < 4) return setMsg('Mật khẩu tối thiểu 4 ký tự');
+  const h = await hash(pass);
+  if (authMode === 'register') {
+    if (pass !== $('#auth-pass2').value) return setMsg('Mật khẩu nhập lại không khớp');
+    if (users[key]) return setMsg('Tên tài khoản đã tồn tại');
+    users[key] = { name, pass: h, char: 'human', neon: NEONS[0] };
+    saveUsers();
+  } else if (!users[key] || users[key].pass !== h) return setMsg('Sai tên hoặc mật khẩu');
+  login(key);
+}
+function login(key) {
+  me = users[key]; store.set('aud3d_session', key);
+  $('#lobby-name').textContent = me.name;
+  $('#auth-pass').value = $('#auth-pass2').value = '';
+  applyLook(); go('scr-lobby');
+}
+function setNeon(c) { outerRim.material.color.set(c); cyanRimLight.color.set(c); particleMat.color.set(c); }
+function applyLook() { state.selectedChar = me.char; loadCharacterRig(me.char); setNeon(me.neon); }
+
+$('#m-play').onclick = () => (me ? go('scr-lobby') : openAuth('login', 'Hãy đăng nhập để chơi'));
+$('#m-login').onclick = () => openAuth('login');
+$('#m-register').onclick = () => openAuth('register');
+$('#auth-swap').onclick = () => openAuth(authMode === 'login' ? 'register' : 'login');
+$('#auth-submit').onclick = submitAuth;
+$('#scr-auth').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitAuth(); });
+$('#m-logout').onclick = () => { me = null; store.set('aud3d_session', null); go('scr-home'); };
+
+// ---------- Phòng thay đồ ----------
+$('#m-wardrobe').onclick = () => {
+  $('#wd-chars').innerHTML = ['human', 'robot'].map((k) => `<button class="char-opt${me.char === k ? ' active' : ''}" data-k="${k}">${CHARACTER_MODELS[k].label}</button>`).join('');
+  $('#wd-neon').innerHTML = NEONS.map((c) => `<button class="sw${me.neon === c ? ' on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('');
+  go('scr-wardrobe');
+};
+$('#wd-chars').onclick = (e) => {
+  const k = e.target.dataset.k; if (!k) return;
+  me.char = k; state.selectedChar = k; loadCharacterRig(k);
+  document.querySelectorAll('#wd-chars .char-opt').forEach((b) => b.classList.toggle('active', b.dataset.k === k));
+};
+$('#wd-neon').onclick = (e) => {
+  const c = e.target.dataset.c; if (!c) return;
+  me.neon = c; setNeon(c);
+  document.querySelectorAll('#wd-neon .sw').forEach((b) => b.classList.toggle('on', b.dataset.c === c));
+};
+$('#wd-save').onclick = () => { saveUsers(); go('scr-lobby'); };
+
+// ---------- Trận đấu: CPU + bảng điểm ----------
+const GRADES = [[.38, 1000, 150], [.68, 700, 100], [.85, 400, 50]]; // [ngưỡng xác suất, điểm, thưởng combo]; còn lại = MISS
+function cpuStep(r) {
+  const x = Math.random(), g = GRADES.find((t) => x < t[0]);
+  if (!g) { r.c = 0; return; }
+  r.s += g[1] + ++r.c * g[2];
+}
+const rivals = () => match === 'cpu' ? cpu : Object.entries(room?.p || {}).filter(([id]) => id !== tabId).map(([, v]) => v);
+const rows = () => [{ n: me?.name || 'Player', s: state.score, me: 1 }, ...rivals()].sort((a, b) => b.s - a.s);
+const rowHtml = (r, i) => `<div class="prow${r.me ? ' me' : ''}"><span>${i == null ? '' : `#${i + 1} `}${esc(r.n)}</span><b>${r.s.toLocaleString()}</b></div>`;
+
+function resetRivals() {
+  lastM = 0; cpu = [{ n: 'CPU', s: 0, c: 0 }];
+  if (room) Object.values(room.p).forEach((p) => (p.s = 0));
+  $('#opp-board').style.display = 'flex';
+}
+function beginMatch(mode) {
+  match = mode; resetRivals(); go(null);
+  $('#btn-dance-again').style.display = mode === 'mp' ? 'none' : '';
+  startNewSession();
+}
+$('#btn-dance-again').addEventListener('click', resetRivals);
+
+setInterval(() => {
+  if (!match || state.phase !== 'PLAYING') return;
+  const m = Math.floor(audio.getTrackTime() / (240 / state.bpm)); // 1 ô nhịp
+  if (m !== lastM) { lastM = m; if (match === 'cpu') cpuStep(cpu[0]); }
+  if (match === 'mp' && ch) ch.postMessage({ t: 'score', id: tabId, n: me.name, s: state.score });
+  $('#opp-board').innerHTML = rows().map((r) => rowHtml(r)).join('');
+}, 200);
+
+function onFinish() {
+  if (!match) return;
+  if (match === 'mp' && ch) ch.postMessage({ t: 'score', id: tabId, n: me.name, s: state.score });
+  const r = rows();
+  $('#results-overlay .modal-title').textContent = r.length < 2 ? 'STAGE CLEAR' : r[0].me ? 'BẠN THẮNG!' : 'BẠN THUA';
+  $('#rank-list').innerHTML = r.map(rowHtml).join('');
+  $('#opp-board').style.display = 'none';
+}
+function backToLobby() {
+  audio.stop(); state.phase = 'START'; match = null;
+  hudEl.classList.remove('visible'); pauseOverlay.classList.remove('open'); resultsOverlay.classList.remove('open');
+  $('#opp-board').style.display = 'none'; judgmentAnchorEl.innerHTML = '';
+  leaveRoom(); go('scr-lobby');
+}
+// Thêm danh sách xếp hạng + nút VỀ SẢNH vào modal cũ
+$('#results-overlay .results-grid').after(Object.assign(document.createElement('div'), { id: 'rank-list', className: 'plist' }));
+document.querySelectorAll('#pause-overlay .modal-card, #results-overlay .modal-card').forEach((c) => {
+  const b = document.createElement('button');
+  b.className = 'ghost-btn'; b.textContent = 'VỀ SẢNH'; b.onclick = backToLobby; c.append(b);
+});
+
+// ---------- Chọn chế độ + Multiplayer (BroadcastChannel) ----------
+$('#m-cpu').onclick = () => beginMatch('cpu');
+$('#m-mp').onclick = () => { leaveRoom(); roomMsg(''); go('scr-room'); };
+
+function setRoomUI(inRoom) { $('#room-pre').style.display = inRoom ? 'none' : ''; $('#room-in').style.display = inRoom ? '' : 'none'; }
+function roomMsg(t) { $('#room-msg').textContent = t || ''; }
+function renderRoom() {
+  $('#room-code').textContent = room.code;
+  $('#room-list').innerHTML = Object.values(room.p).map((p) => `<div class="prow"><span>${esc(p.n)}</span></div>`).join('');
+  $('#room-start').style.display = room.host ? '' : 'none';
+}
+function leaveRoom() { if (ch) ch.close(); ch = null; room = null; setRoomUI(false); }
+function openRoom(code, host) {
+  if (!window.BroadcastChannel) { roomMsg('Trình duyệt không hỗ trợ multiplayer'); return false; }
+  leaveRoom();
+  room = { code, host, p: { [tabId]: { n: me.name, s: 0 } } };
+  ch = new BroadcastChannel('aud3d-' + code); // TODO: thay bằng Firebase/WebSocket để chơi online thật
+  ch.onmessage = ({ data: m }) => {
+    if (m.t === 'hello' && !room.p[m.id]) {
+      room.p[m.id] = { n: m.n, s: 0 };
+      ch.postMessage({ t: 'hello', id: tabId, n: me.name });
+      renderRoom();
+    } else if (m.t === 'score') (room.p[m.id] ||= { n: m.n, s: 0 }).s = m.s;
+    else if (m.t === 'start' && state.phase !== 'PLAYING') beginMatch('mp');
+  };
+  ch.postMessage({ t: 'hello', id: tabId, n: me.name });
+  renderRoom(); setRoomUI(true);
+  return true;
+}
+$('#room-create').onclick = () => openRoom(String(1000 + Math.floor(Math.random() * 9000)), true);
+$('#room-join').onclick = () => {
+  const code = $('#room-code-in').value.trim();
+  if (!/^\d{4}$/.test(code)) return roomMsg('Mã phòng gồm 4 chữ số');
+  if (!openRoom(code, false)) return;
+  setTimeout(() => {
+    if (room && Object.keys(room.p).length < 2) { leaveRoom(); roomMsg('Không tìm thấy phòng ' + code); }
+  }, 900);
+};
+$('#room-start').onclick = () => { ch.postMessage({ t: 'start' }); beginMatch('mp'); };
+$('#room-leave').onclick = leaveRoom;
+
+// ---------- Khởi động ----------
+document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
+const sess = store.get('aud3d_session', null);
+if (sess && users[sess]) {
+  me = users[sess];
+  $('#lobby-name').textContent = me.name;
+  go('scr-lobby');
+  window.addEventListener('load', applyLook); // chạy sau handler load gốc
+}
+/* ===== GIAO DIỆN ĐÀI LOAN: dán ngay DƯỚI đoạn menu cũ, trước thẻ đóng script cuối cùng ===== */
+(() => {
+  // ---------- Cấu hình ----------
+  const HOME_BG_URL = 'https://raw.githubusercontent.com/chan2008a-ai/background/main/home.jpg.jpg'; // ảnh nền màn hình đầu
+  const LINE_URL = ''; // link LINE của bạn (vd: https://line.me/ti/p/xxxx). Để trống = banner chỉ hiển thị, không bấm được
+
+  const q = (s) => document.querySelector(s);
+  const rawUrl = (u) => (u.includes('github.com/') && u.includes('/blob/'))
+    ? u.replace('https://github.com/', 'https://raw.githubusercontent.com/').replace('/blob/', '/')
+    : u;
+
+  // ---------- Bảng dịch: chữ cũ -> phồn thể (muốn sửa cách dịch thì sửa ở đây) ----------
+  const ZH = {
+    // 'AUDITION 3D': '勁舞團 3D',  // bỏ // đầu dòng nếu muốn đổi cả tên game
+    'CHƠI': '開始遊戲', 'ĐĂNG NHẬP': '登入', 'TẠO TÀI KHOẢN': '註冊帳號',
+    'Tên tài khoản': '帳號', 'Mật khẩu': '密碼', 'Nhập lại mật khẩu': '再次輸入密碼',
+    '‹ QUAY LẠI': '‹ 返回',
+    'ĐÃ CÓ TÀI KHOẢN? ĐĂNG NHẬP': '已有帳號？登入', 'CHƯA CÓ TÀI KHOẢN? TẠO NGAY': '還沒有帳號？立即註冊',
+    'Hãy đăng nhập để chơi': '請先登入再開始遊戲',
+    'Tên tối thiểu 3 ký tự': '帳號至少 3 個字元', 'Mật khẩu tối thiểu 4 ký tự': '密碼至少 4 個字元',
+    'Mật khẩu nhập lại không khớp': '兩次輸入的密碼不一致', 'Tên tài khoản đã tồn tại': '此帳號已被註冊',
+    'Sai tên hoặc mật khẩu': '帳號或密碼錯誤',
+    'SẢNH CHỜ': '遊戲大廳', 'Xin chào,': '歡迎，',
+    'TẠO PHÒNG': '建立房間', 'PHÒNG THAY ĐỒ': '更衣室', 'ĐĂNG XUẤT': '登出',
+    'CHỌN CHẾ ĐỘ': '選擇模式', 'ĐẤU VỚI MÁY': '對戰電腦', 'Thi đấu cùng CPU': '與電腦一較高下',
+    'MULTIPLAYER': '多人連線', 'Chơi cùng bạn bè': '和好友一起跳',
+    'TẠO PHÒNG MỚI': '建立新房間', 'Nhập mã phòng (4 số)': '輸入房號（4 位數字）',
+    'VÀO PHÒNG': '加入房間', 'BẮT ĐẦU': '開始遊戲', 'RỜI PHÒNG': '離開房間',
+    'Mã phòng gồm 4 chữ số': '房號為 4 位數字', 'Không tìm thấy phòng': '找不到房間',
+    'Trình duyệt không hỗ trợ multiplayer': '此瀏覽器不支援多人連線',
+    'LƯU': '儲存', 'BẠN THẮNG!': '你贏了！', 'BẠN THUA': '你輸了', 'VỀ SẢNH': '返回大廳',
+    // game gốc (tiếng Anh)
+    'Score': '分數', 'Combo': '連擊', 'SPACE': '空白鍵',
+    'STAGE PAUSED': '遊戲暫停', 'RESUME': '繼續遊戲',
+    'STAGE CLEAR': '舞台完成', 'Final Score': '最終分數', 'Max Combo': '最高連擊', 'Accuracy': '準確率',
+    'DANCE AGAIN': '再跳一次', 'Human Dancer': '人類舞者', 'Goku': '悟空',
+    'Mute / Unmute': '靜音 / 取消靜音', 'Toggle Sound': '切換音效', 'Pause': '暫停',
+    'MISS': '失誤', 'CPU': '電腦'
+  };
+  const ZJ = { PERFECT: '完美', GREAT: '很棒', COOL: '不錯' };
+  const MAP = new Map(Object.entries(ZH).map(([k, v]) => [k.normalize('NFC'), v]));
+
+  const tr = (s) => {
+    const t = s.trim();
+    if (!t) return s;
+    const k = t.normalize('NFC');
+    let v = MAP.get(k), m;
+    if (v == null) {
+      if ((m = k.match(/^(PERFECT|GREAT|COOL)!(?: x(\d+))?$/))) v = ZJ[m[1]] + '！' + (m[2] ? ' ×' + m[2] : '');
+      else if ((m = k.match(/^(.+) (\d{4})$/)) && MAP.has(m[1])) v = MAP.get(m[1]) + ' ' + m[2];
+      else if (/\bCPU\b/.test(k)) v = k.replace(/\bCPU\b/g, '電腦');
+    }
+    return v == null ? s : s.replace(t, () => v);
+  };
+  const ATTRS = ['placeholder', 'title', 'aria-label'];
+  const walk = (n) => {
+    if (n.nodeType === 3) { const v = tr(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; return; }
+    if (n.nodeType !== 1 || /^(script|style|svg|canvas)$/i.test(n.tagName)) return;
+    for (const a of ATTRS) {
+      const cur = n.getAttribute(a);
+      if (cur) { const v = tr(cur); if (v !== cur) n.setAttribute(a, v); }
+    }
+    n.childNodes.forEach((c) => walk(c));
+  };
+
+  // ---------- Logo LINE (SVG) + CSS ----------
+  const LINE_ICON = '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="11" fill="#06C755"/><ellipse cx="24" cy="22" rx="17.5" ry="13.2" fill="#fff"/><path d="M17 33.2 14.5 38.2 23 35.3z" fill="#fff"/><path d="M11.3 17.6v8h4.5M19.4 17.6v8M23.2 25.6v-8l5.2 8v-8M36.8 17.6h-4.6v8h4.6M32.2 21.6h3.6" fill="none" stroke="#06C755" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  const css = `
+html[lang="zh-Hant"] *{font-family:'Outfit','Noto Sans TC','PingFang TC','Microsoft JhengHei','Heiti TC',sans-serif!important}
+#menu-root{--bgimg:none;--fallback:radial-gradient(120% 90% at 62% 36%,#6b1020 0%,#1b0a1f 50%,#060814 100%)}
+#scr-home,#scr-auth{backdrop-filter:none;-webkit-backdrop-filter:none}
+#scr-home{padding:0;justify-content:flex-end;background:linear-gradient(180deg,rgba(6,8,20,.8) 0,rgba(6,8,20,0) 22%,rgba(6,8,20,0) 40%,rgba(6,8,20,.94) 100%),var(--bgimg) center/cover no-repeat,var(--fallback)}
+#scr-auth{background:linear-gradient(rgba(6,8,20,.6),rgba(6,8,20,.75)),var(--bgimg) center/cover no-repeat,var(--fallback)}
+#scr-home .menu-stack{margin:0;padding:0 22px max(30px,env(safe-area-inset-bottom));gap:14px}
+.home-sub{margin-top:-6px;font-size:14px;font-weight:700;letter-spacing:.6em;text-indent:.6em;color:rgba(255,255,255,.82);text-shadow:0 2px 12px rgba(0,0,0,.85)}
+.home-card,#scr-auth .menu-stack{background:linear-gradient(155deg,rgba(255,255,255,.12),rgba(255,255,255,.03) 45%),rgba(10,13,30,.76);border:1px solid rgba(255,255,255,.16);border-radius:28px;box-shadow:0 24px 64px rgba(0,0,0,.65),0 0 34px rgba(244,63,94,.2),inset 0 1px 0 rgba(255,255,255,.16);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.home-card{width:100%;padding:14px;display:flex;flex-direction:column;gap:12px}
+#scr-auth .menu-stack{padding:26px 22px}
+.home-card .primary-btn{min-width:0;padding:18px 24px;font-size:22px;letter-spacing:6px;text-indent:6px}
+.home-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.home-row .ghost-btn{padding:14px 8px;font-size:16px;letter-spacing:3px;text-indent:3px}
+.line-banner{position:absolute;z-index:3;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);padding:6px 18px 6px 6px;border-radius:999px;background:rgba(8,12,28,.78);border:1px solid rgba(6,199,85,.6);box-shadow:0 10px 28px rgba(0,0,0,.55),0 0 26px rgba(6,199,85,.3);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#fff;font-size:15px;font-weight:800;white-space:nowrap}
+.line-banner.link{cursor:pointer}
+.line-banner.link:hover{border-color:#06C755;box-shadow:0 10px 28px rgba(0,0,0,.55),0 0 36px rgba(6,199,85,.55)}
+.line-banner.link:focus-visible{outline:2px solid #06C755;outline-offset:3px}
+.line-banner svg{width:36px;height:36px;flex:none;border-radius:10px;animation:lineGlow 2.6s ease-out infinite}
+@keyframes lineGlow{0%{box-shadow:0 0 0 0 rgba(6,199,85,.55)}70%,100%{box-shadow:0 0 0 9px rgba(6,199,85,0)}}
+@media (prefers-reduced-motion:reduce){.line-banner svg{animation:none}}
+@media (min-aspect-ratio:6/5){
+#scr-home{justify-content:center;align-items:flex-start;padding:0 0 0 clamp(24px,7vw,110px);background:linear-gradient(90deg,rgba(6,8,20,.92) 0,rgba(6,8,20,.6) 32%,rgba(6,8,20,0) 60%),linear-gradient(180deg,rgba(6,8,20,.7) 0,rgba(6,8,20,0) 18%),var(--bgimg) center/cover no-repeat,var(--fallback)}
+#scr-home .menu-stack{width:min(380px,44vw);padding:0;align-items:stretch;text-align:left}
+#scr-home .game-title{font-size:clamp(40px,5vw,60px)}
+.home-sub{text-indent:0}
+}
+`;
+
+  // ---------- Ngôn ngữ + phông chữ ----------
+  document.documentElement.lang = 'zh-Hant';
+  document.title = 'AUDITION 3D // 霓虹節奏舞台';
+  document.head.append(
+    Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap' }),
+    Object.assign(document.createElement('style'), { textContent: css })
+  );
+
+  // ---------- Màn hình đầu: khung kính + banner LINE ----------
+  const home = q('#scr-home'), stack = home && home.querySelector('.menu-stack');
+  if (stack) {
+    const sub = Object.assign(document.createElement('div'), { className: 'home-sub', textContent: '霓虹節奏舞台' });
+    const row = Object.assign(document.createElement('div'), { className: 'home-row' });
+    const card = Object.assign(document.createElement('div'), { className: 'home-card' });
+    row.append(q('#m-login'), q('#m-register'));
+    card.append(q('#m-play'), row);
+    stack.append(sub, card);
+
+    const banner = Object.assign(document.createElement('div'), {
+      className: 'line-banner' + (LINE_URL ? ' link' : ''),
+      innerHTML: LINE_ICON + '<span>密我 LINE 拿遊戲兌換碼</span>'
+    });
+    if (LINE_URL) {
+      banner.tabIndex = 0;
+      banner.setAttribute('role', 'link');
+      const open = () => window.open(LINE_URL, '_blank', 'noopener');
+      banner.addEventListener('click', open);
+      banner.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+    }
+    home.prepend(banner);
+  }
+
+  // ---------- Ảnh nền (chỉ áp dụng khi tải ảnh thành công, lỗi thì giữ gradient đỏ đen) ----------
+  const bg = rawUrl(HOME_BG_URL.trim());
+  if (bg) {
+    const im = new Image();
+    im.onload = () => q('#menu-root').style.setProperty('--bgimg', `url(${JSON.stringify(bg)})`);
+    im.src = bg;
+  }
+
+  // ---------- Dịch toàn bộ chữ (chữ có sẵn + chữ hiện ra sau này) ----------
+  const obs = new MutationObserver((ms) => ms.forEach((m) => {
+    if (m.type === 'characterData') walk(m.target);
+    else m.addedNodes.forEach((n) => walk(n));
+  }));
+  ['#menu-root', '#hud', '#pause-overlay', '#results-overlay', '#judgment-anchor', '#opp-board'].forEach((sel) => {
+    const el = q(sel);
+    if (!el) return;
+    walk(el);
+    obs.observe(el, { childList: true, subtree: true, characterData: true });
+  });
+})();
+  </script>
+</body>
+</html>
